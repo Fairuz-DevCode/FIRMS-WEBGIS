@@ -26,6 +26,8 @@ export interface HotspotFetchResult {
   columns: string[];
   count: number;
   source: string;
+  actualDate?: string;
+  fallback?: boolean;
 }
 
 export async function fetchHotspots({
@@ -121,5 +123,7 @@ export async function fetchHotspots({
     columns: json.columns || ['lat', 'lng', 'brightness', 'frp', 'confidence', 'acq_date', 'acq_time'],
     count: json.count ?? dataMatrix.length,
     source: json.source || 'postgresql_postgis_firms_db',
+    actualDate: json.actual_date || (dataMatrix.length > 0 ? String(dataMatrix[0][5]) : undefined),
+    fallback: Boolean(json.fallback)
   };
 }

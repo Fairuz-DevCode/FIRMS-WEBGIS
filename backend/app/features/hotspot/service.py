@@ -177,11 +177,13 @@ async def get_hotspots_from_db(
         conditions = []
 
         # Filter tanggal
-        if date_cond := await _build_date_condition(db, startDate, endDate, date, days):
+        date_cond = await _build_date_condition(db, startDate, endDate, date, days)
+        if date_cond is not None:
             conditions.append(date_cond)
 
         # Filter confidence
-        if conf_cond := _build_confidence_condition(confidence):
+        conf_cond = _build_confidence_condition(confidence)
+        if conf_cond is not None:
             conditions.append(conf_cond)
 
         # Filter nilai fisik
@@ -202,6 +204,56 @@ async def get_hotspots_from_db(
         result = await db.execute(query)
         rows = result.all()
 
+        actual_date = date
+        is_fallback = False
+
+        # Jika data kosong pada tanggal yang diminta (misal hari ini belum ada deteksi),
+        # otomatis tampilkan tanggal terbaru sebelumnya yang memiliki data hotspot
+        if len(rows) == 0 and (date or not (startDate and endDate)):
+            fallback_date_query = select(func.max(Hotspot.acq_date))
+            fallback_conds = []
+            if date:
+                parsed_req_date = _parse_iso_date(_clean_str(date), "date")
+                fallback_conds.append(Hotspot.acq_date < parsed_req_date)
+            if sensor_cond is not None:
+                fallback_conds.append(sensor_cond)
+            if minBrightness is not None:
+                fallback_conds.append(Hotspot.brightness >= float(minBrightness))
+            if minFrp is not None:
+                fallback_conds.append(Hotspot.frp >= float(minFrp))
+
+            if fallback_conds:
+                fallback_date_query = fallback_date_query.where(*fallback_conds)
+
+            latest_prev_date = (await db.execute(fallback_date_query)).scalar()
+            if latest_prev_date:
+                retry_conds = [Hotspot.acq_date == latest_prev_date]
+                if conf_cond is not None:
+                    retry_conds.append(conf_cond)
+                if minBrightness is not None:
+                    retry_conds.append(Hotspot.brightness >= float(minBrightness))
+                if minFrp is not None:
+                    retry_conds.append(Hotspot.frp >= float(minFrp))
+                if sensor_cond is not None:
+                    retry_conds.append(sensor_cond)
+
+                retry_query = select(
+                    Hotspot.latitude,
+                    Hotspot.longitude,
+                    Hotspot.brightness,
+                    Hotspot.frp,
+                    Hotspot.confidence,
+                    Hotspot.acq_date,
+                    Hotspot.acq_time
+                ).where(*retry_conds).order_by(Hotspot.acq_date.desc(), Hotspot.id.desc()).limit(max_limit)
+
+                retry_res = await db.execute(retry_query)
+                retry_rows = retry_res.all()
+                if retry_rows:
+                    rows = retry_rows
+                    actual_date = latest_prev_date.isoformat() if hasattr(latest_prev_date, "isoformat") else str(latest_prev_date)
+                    is_fallback = True
+
         data_matrix: List[List[Any]] = [
             [
                 float(row.latitude),
@@ -219,7 +271,9 @@ async def get_hotspots_from_db(
             "status": "success",
             "count": len(data_matrix),
             "columns": COLUMNS_HEADER,
-            "data": data_matrix
+            "data": data_matrix,
+            "actual_date": actual_date,
+            "fallback": is_fallback
         }
 
         cache.set(cache_key, response_data, ttl_seconds=DEFAULT_CACHE_TTL)

@@ -21,7 +21,8 @@ export function useHotspots(
   days?: number,
   date?: string,
   startDate?: string,
-  endDate?: string
+  endDate?: string,
+  onDateFallback?: (actualDate: string) => void
 ): UseHotspotsResult {
   // BAGIAN 1: State penampung data matriks, loading, dan error
   const [hotspots, setHotspots] = useState<HotspotMatrixRow[]>([]);
@@ -39,12 +40,17 @@ export function useHotspots(
     setError(null);
 
     fetchHotspots({ sensor, days, date, startDate, endDate })
-      .then(({ data, columns: cols, count, source }) => {
+      .then(({ data, columns: cols, count, source, actualDate, fallback }) => {
         if (!isMounted) return;
         setHotspots(data);
         setColumns(cols);
         setMeta({ count, source });
         setLoading(false);
+
+        // Jika backend melakukan fallback ke tanggal sebelumnya yang ada data, sinkronkan tanggal
+        if (fallback && actualDate && onDateFallback && actualDate !== date) {
+          onDateFallback(actualDate);
+        }
       })
       .catch((err: Error) => {
         console.error('[useHotspots] Gagal memuat data:', err.message);

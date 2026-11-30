@@ -419,6 +419,7 @@ export const MapView: React.FC = () => {
                 onHotspotData={setHotspotData}
                 peatlandPolygons={peatlandPolygons}
                 onSelectHotspot={setSelectedHotspot}
+                onDateChange={setSingleDate}
                 activeContext={{
                   showPeatland,
                   showRainfall,

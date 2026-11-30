@@ -59,6 +59,7 @@ interface HotspotLayerProps {
   activeContext?: ActiveLayersContext;
   peatlandPolygons?: any[];
   onSelectHotspot?: (analytics: SelectedHotspotAnalytics | null) => void;
+  onDateChange?: (date: string) => void;
 }
 
 // ==============================================================================
@@ -362,9 +363,17 @@ export default function HotspotLayer({
   onHotspotData,
   activeContext,
   peatlandPolygons = [],
-  onSelectHotspot
+  onSelectHotspot,
+  onDateChange
 }: HotspotLayerProps) {
-  const { hotspots: fetchedHotspots, loading, error } = useHotspots(sensor, days, date, startDate, endDate);
+  const { hotspots: fetchedHotspots, loading, error } = useHotspots(
+    sensor,
+    days,
+    date,
+    startDate,
+    endDate,
+    onDateChange
+  );
   const map = useMap();
 
   // Sinkronisasi data ke parent tanpa memicu render loop
