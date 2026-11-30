@@ -14,7 +14,6 @@ from app.features.sync import sync_nasa_firms_data, sync_all_climate_for_hotspot
 from app.features import (
     hotspot_router,
     peatland_router,
-    land_cover_router,
     temperature_router,
     rainfall_router,
     soil_moisture_router,
@@ -83,7 +82,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="NASA FIRMS Hotspot & Climate WebGIS API",
-    description="Python FastAPI backend for Hotspots, Peatlands, Land Cover, Temperature, Rainfall, Soil Moisture & Data Sync.",
+    description="Python FastAPI backend for Hotspots, Peatlands, Temperature, Rainfall, Soil Moisture & Data Sync.",
     version="2.0.0",
     lifespan=lifespan
 )
@@ -101,7 +100,6 @@ app.add_middleware(
 app.include_router(health_router)
 app.include_router(hotspot_router)
 app.include_router(peatland_router)
-app.include_router(land_cover_router)
 app.include_router(temperature_router)
 app.include_router(rainfall_router)
 app.include_router(soil_moisture_router)

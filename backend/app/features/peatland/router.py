@@ -1,13 +1,10 @@
 # BAGIAN 1: Import library dan modul pendukung
-import os
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.config.database import get_db
-from app.features.hotspot.service import get_hotspots_from_db
 from app.features.peatland.service import (
     get_peatland_geojson_from_db,
-    analyze_peatland_hotspots_db,
-    analyze_peatland_hotspots_gpd
+    analyze_peatland_hotspots_db
 )
 
 # BAGIAN 2: Inisialisasi router lahan gambut
@@ -29,7 +26,7 @@ async def analyze_peatland_intersection(
     db: AsyncSession = Depends(get_db)
 ):
     """
-    Analisis Point-in-Polygon hotspot di dalam kubah gambut via PostGIS atau GeoPandas fallback.
+    Analisis Point-in-Polygon hotspot di dalam kubah gambut via PostGIS (ST_Intersects).
     """
     db_analysis = await analyze_peatland_hotspots_db(db, days)
     if db_analysis:
@@ -38,15 +35,13 @@ async def analyze_peatland_intersection(
             "analysis": db_analysis
         }
 
-    res = await get_hotspots_from_db(db=db, days=days, limit=10000)
-    features = res.get("data", {}).get("features", [])
-
-    peatland_path = "/app/data/Indonesia_Peat_Lands.geojson"
-    if not os.path.exists(peatland_path):
-        peatland_path = os.path.join(os.getcwd(), "data/Indonesia_Peat_Lands.geojson")
-
-    analysis = analyze_peatland_hotspots_gpd(features, peatland_path)
     return {
         "status": "success",
-        "analysis": analysis
+        "analysis": {
+            "total_hotspots": 0,
+            "hotspots_in_peatland": 0,
+            "percentage_in_peatland": 0.0,
+            "high_risk_hotspots": [],
+            "source": "postgis_spatial_index"
+        }
     }
