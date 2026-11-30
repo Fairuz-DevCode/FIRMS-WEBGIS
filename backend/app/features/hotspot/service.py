@@ -191,7 +191,8 @@ async def get_hotspots_from_db(
             conditions.append(Hotspot.frp >= float(minFrp))
 
         # Filter sensor
-        if sensor_cond := _build_sensor_condition(sensor):
+        sensor_cond = _build_sensor_condition(sensor)
+        if sensor_cond is not None:
             conditions.append(sensor_cond)
 
         if conditions:
