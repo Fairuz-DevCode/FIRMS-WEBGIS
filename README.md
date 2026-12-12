@@ -1,222 +1,162 @@
-# 🛰️ WebGIS Pemantauan Titik Api (NASA FIRMS) & Analisis Spasial Ekosistem Gambut Indonesia
+<div align="center">
 
-Dokumentasi komprehensif arsitektur sistem, konsep spasial, metode analisis (Multi-Criteria Fire Risk & Forensik Kebakaran Alami vs Manusia), optimasi caching, PostGIS spatial join, hingga panduan setup lokal.
+# PRIMS — WebGIS Pemantauan Titik Api & Analisis Spasial Gambut Indonesia
 
----
+**Platform WebGIS interaktif untuk pemantauan titik api aktif (NASA FIRMS), analisis risiko karhutla multi-kriteria (MCE), dan forensik pemicu kebakaran berbasis ekosistem gambut & iklim ERA5.**
 
-## 📑 Daftar Isi
-1. [Arsitektur & Konsep Utama Proyek](#-arsitektur--konsep-utama-proyek)
-2. [Sinkronisasi Iklim Dinamis (Dynamic Climate Sync)](./docs/DYNAMIC_CLIMATE_SYNC.md)
-3. [Metodologi Analisis Data Spasial](#-metodologi-analisis-data-spasial)
-   - [A. Analisis Probabilitas Pemicu Kebakaran: Ulah Manusia vs Alami](#a-analisis-probabilitas-pemicu-kebakaran-ulah-manusia-vs-alami)
-   - [B. Multi-Criteria Evaluation (MCE) Skor Risiko Karhutla](#b-multi-criteria-evaluation-mce-skor-risiko-karhutla)
-   - [C. Analisis Kedekatan & Kepadatan Kluster Spasial (Spatial Clustering)](#c-analisis-kedekatan--kepadatan-kluster-spasial-spatial-clustering)
-3. [Arsitektur Geospasial & Pemrosesan Data PostGIS](#-arsitektur-geospasial--pemrosesan-data-postgis)
-   - [A. Pemotongan Layer Sesuai Batas Wilayah Indonesia (Boundary Clipping)](#a-pemotongan-layer-sesuai-batas-wilayah-indonesia-boundary-clipping)
-   - [B. Strategi Caching Berbasis Event-Driven & Indexed Query](#b-strategi-caching-berbasis-event-driven--indexed-query)
-   - [C. Spatial Indexing (GIST) & Spatial KNN Operator](#c-spatial-indexing-gist--spatial-knn-operator)
-4. [Tampilan Antarmuka Baru (Navbar Dropdowns & Sidebar Analitik)](#-tampilan-antarmuka-baru-navbar-dropdowns--sidebar-analitik)
-5. [Panduan Menjalankan Proyek (Docker Quickstart)](#-panduan-menjalankan-proyek-docker-quickstart)
+![Python](https://img.shields.io/badge/Python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
+![TailwindCSS](https://img.shields.io/badge/Tailwind_CSS-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)
+![PostGIS](https://img.shields.io/badge/PostGIS-336791?style=for-the-badge&logo=postgresql&logoColor=white)
+![Leaflet](https://img.shields.io/badge/Leaflet-199900?style=for-the-badge&logo=leaflet&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)
+
+</div>
 
 ---
 
-## 🏛️ Arsitektur & Konsep Utama Proyek
+## Overview
 
-Sistem ini dirancang untuk menjawab kebutuhan analisis ilmiah geografi dan kehutanan: **menghubungkan data kejadian kebakaran aktif (NASA FIRMS) dengan parameter biofisik lingkungan (iklim ERA5, tutupan lahan Sentinel-2, dan peta lahan gambut KLHK)**.
+**PRIMS** adalah sistem WebGIS pemantauan kebakaran hutan dan lahan (karhutla) di Indonesia yang menghubungkan data titik api aktif **NASA FIRMS (VIIRS S-NPP 375m)** dengan parameter biofisik lingkungan: **iklim ECMWF ERA5** (suhu udara, curah hujan, kelembaban tanah), **tutupan lahan Sentinel-2 (10m LULC)**, serta **peta kubah gambut KLHK** dan batas administratif 34 provinsi Indonesia.
+
+---
+
+## Application Preview
+
+### Homepage — Peta Interaktif & Kluster Titik Api
+Tampilan peta interaktif seluruh Indonesia dengan layer kubah gambut KLHK, kluster titik api NASA FIRMS, serta kontrol navigasi pada navbar (Basemap, Sensor, Layer, Wilayah, dan Kalender).
+
+![Tampilan Homepage WebGIS PRIMS](./docs/images/homepage.png)
+
+### Pusat Analisis Spasial Titik Api (Sidebar Analitik)
+Saat titik api diklik, sidebar kanan otomatis terbuka menyajikan **Diagnosis & Sintesis Lapangan**, **Analisis Faktor Iklim & Kondisi Fisik** (Curah Hujan, Kelembaban Tanah, Suhu Udara, Radiasi Api/FRP), serta **Tipologi Kebakaran** tanpa menutupi peta.
+
+![Tampilan Analisis Spasial Titik Api](./docs/images/analisis.png)
+
+---
+
+## System Architecture
 
 ```mermaid
-flowchart TD
-    subgraph Data Sources
+flowchart LR
+    subgraph Sources["Data Sources"]
         NF["NASA FIRMS (VIIRS S-NPP 375m)"]
         E5["ECMWF ERA5 (Suhu, Hujan, Soil Moisture)"]
         ES["Esri Sentinel-2 (10m LULC)"]
-        KL["KemenLHK (Peta Kubah Gambut Indonesia)"]
-        IB["BPS / BIG (Batas 34 Provinsi Indonesia)"]
+        KL["KemenLHK (Kubah Gambut)"]
+        IB["BPS / BIG (Batas 34 Provinsi)"]
     end
 
-    subgraph PostGIS Database Engine
-        H_TBL["Table: hotspots (GIST Index)"]
-        P_TBL["Table: peatlands (GIST Index)"]
-        C_TBL["Tables: rainfall, soil_moisture, temperature (GIST Index)"]
-        B_TBL["Table: indonesia_boundary (GIST Index)"]
+    subgraph DB["PostGIS Engine (EPSG:4326)"]
+        H_TBL["hotspots (GIST)"]
+        P_TBL["peatlands (GIST)"]
+        C_TBL["climate_layers (GIST)"]
+        B_TBL["indonesia_boundary (GIST)"]
     end
 
-    subgraph Backend FastAPI
-        SYNC["Background Sync & APScheduler (04:00 & 16:00 WIB)"]
-        CTX_API["/api/hotspots/context (Point Spatial Join & Clustering)"]
-        SUM_API["/api/analytics/summary (Multi-Criteria Aggregation)"]
+    subgraph API["Backend FastAPI"]
+        SYNC["APScheduler Sync (04:00 & 16:00 WIB)"]
+        REST["REST API (/api/hotspots, /api/analytics)"]
         CACHE["In-Memory LRU & Event-Driven Cache"]
     end
 
-    subgraph Frontend React + Leaflet
-        NAV["Navbar Controls (Dropdown Layer, Wilayah, Kalender)"]
-        MAP["Leaflet Map (Canvas Rendered Markers & Heatmap)"]
-        SIDE["Sidebar Analisis Spasial (Donut Chart & Cluster Score)"]
+    subgraph Web["Frontend React + Leaflet"]
+        UI["Navbar Controls + Leaflet Map + Analytics Sidebar"]
     end
 
     NF --> SYNC --> H_TBL
     KL --> P_TBL
     E5 --> C_TBL
     IB --> B_TBL
-
-    H_TBL & P_TBL & C_TBL & B_TBL --> CTX_API & SUM_API
-    CTX_API & SUM_API --> CACHE
-    CACHE --> NAV & MAP & SIDE
+    H_TBL & P_TBL & C_TBL & B_TBL --> REST --> CACHE --> UI
 ```
 
 ---
 
-## 🔬 Metodologi Analisis Data Spasial
+## Key Features
 
-### A. Analisis Probabilitas Pemicu Kebakaran: Ulah Manusia vs Alami
+### WebGIS Frontend (`frontend/`)
+- **Interactive Map & Clustering**: Visualisasi jutaan titik api menggunakan Leaflet dengan mode *Marker Cluster* dan *Heatmap*, dilengkapi pergantian basemap (Citra Satelit Esri & Peta Polos).
+- **Navbar Dropdown Controls**: Filter cepat berdasarkan **Sensor Satelit**, **Layer Spasial** (Titik Api, Gambut, Sentinel-2 LULC, Curah Hujan, Kelembaban Tanah, Suhu Udara), **Wilayah** (Pulau & Provinsi dengan auto-zoom), serta **Kalender Tanggal**.
+- **Spatial Analysis Sidebar**: Drawer kanan non-intrusif yang menampilkan *Donut Chart* probabilitas pemicu kebakaran (*Ulah Manusia vs Alami*), skor risiko MCE (`0–100`), kepadatan kluster radius 15 km, serta parameter iklim ERA5.
 
-Di wilayah tropis basah seperti Indonesia, **kebakaran hutan alami spontan sangat jarang terjadi** dan hampir 90-99% karhutla dipicu oleh intervensi manusia (pembukaan lahan pertanian/perkebunan murah dengan metode tebas-bakar / *slash-and-burn*).
+### Spatial Backend & Analytics (`backend/`)
+- **Multi-Criteria Evaluation (MCE)**: Kuantifikasi skor risiko karhutla (`0–100`) berdasarkan bobot Gambut (`35%`), Kelembaban Tanah (`25%`), Defisit Hujan (`20%`), dan Intensitas Api / FRP (`20%`).
+- **Fire Forensics (Human vs Natural)**: Model inferensi spasial dinamis dengan baseline `85%` faktor manusia yang dikoreksi oleh tutupan lahan Sentinel-2, kepadatan kluster 15 km, dan anomali suhu udara ERA5.
+- **Boundary Clipping & Pre-Enrichment**: Layer cuaca ERA5 dipotong mengikuti kontur darat 34 provinsi Indonesia (`is_indonesia = TRUE`), dan atribut `province` serta `is_peatland` langsung diisi saat sinkronisasi.
+- **Event-Driven Caching**: In-memory LRU cache yang otomatis di-invalidate hanya ketika modul `sync.py` selesai memasukkan data satelit terbaru.
 
-Sistem menerapkan model inferensi spasial dinamis ketika sebuah titik api diklik:
+---
+
+## Tech Stack
+
+| Layer | Technologies |
+| :--- | :--- |
+| **Backend** | Python 3.11+, FastAPI, SQLAlchemy / GeoAlchemy2, APScheduler, Uvicorn |
+| **Database** | PostgreSQL + PostGIS (GIST Spatial Index, Spatial KNN `<->`) |
+| **Frontend** | React, TypeScript/JavaScript, Vite, Tailwind CSS, Leaflet |
+| **Data Sources** | NASA FIRMS (VIIRS S-NPP 375m), ECMWF ERA5, Esri Sentinel-2 LULC, KLHK |
+| **DevOps & Infra** | Docker, Docker Compose, Nginx |
+
+---
+
+## Project Structure
 
 ```text
-Probabilitas Manusia (%) = Baseline (85%) ± Koreksi Tutupan Lahan ± Koreksi Kluster Spasial ± Koreksi Suhu Udara
-Probabilitas Alami (%)   = 100% - Probabilitas Manusia (%)
+.
+├── backend/                # FastAPI REST API, spatial queries, & APScheduler sync
+├── frontend/               # React + Vite + Tailwind + Leaflet WebGIS
+├── docs/
+│   ├── images/             # Application screenshots (homepage & analisis)
+│   └── METHODOLOGY.md      # MCE scoring, fire forensics, & PostGIS optimization
+├── seed/                   # Database seeders & spatial boundary/peatland loaders
+├── data/                   # Raw & cleaned hotspot, ERA5, and peatland datasets
+├── docker-compose.yml      # Local full-stack orchestration (PostGIS, Backend, Frontend)
+└── .env.example            # Environment variables template
 ```
 
-#### Parameter Penentu:
-1. **Tutupan Lahan (Sentinel-2 10m LULC):**
-   - **Semak Belukar / Padang Rumput / Tanaman Pangan (Crops/Rangeland):** Menambah indikasi manusia **(+8%)**. Menandakan area konsesi atau persiapan tanam.
-   - **Hutan Lebat (Trees/Flooded Vegetation):** Mengindikasikan perambahan batas hutan atau kebakaran liar yang merambat.
-2. **Kepadatan Kluster Spasial (Spatial Clustering):**
-   - Dihitung menggunakan radius tetangga 15 km (`ST_Expand` & `ST_Distance`).
-   - Jika terdapat $\ge 10$ titik api berdekatan dalam radius 15 km $\rightarrow$ Indikasi kuat **pembakaran terorganisir/serentak (+5%)**.
-   - Jika titik api berdiri sendiri (terisolasi) $\rightarrow$ Indikasi pembakaran skala kecil lokal **(-15%)**.
-3. **Suhu Udara Permukaan (ERA5 2m Temperature):**
-   - Suhu normal tropis (24°C – 32°C) membuktikan tidak ada panas anomali matahari ekstrem untuk menyulut api secara alami.
-   - Suhu panas ekstrem (> 34°C) sedikit meningkatkan faktor kerentanan alami akibat penguapan serasah kering **(-10% faktor manusia)**.
-
-Hasil disajikan dalam bentuk **Donut/Pie Chart Interaktif** di Sidebar Kanan lengkap dengan poin argumentasi ilmiah.
-
 ---
 
-### B. Multi-Criteria Evaluation (MCE) Skor Risiko Karhutla
+## Quick Start
 
-Tingkat keparahan titik api dikuantifikasi dalam rentang skor **0 hingga 100 poin**:
+### 1. Clone Repository
+```bash
+git clone <repository-url>
+cd spasial
+```
 
-$$\text{Skor Risiko} = S_{\text{Gambut}} (35\%) + S_{\text{Kekeringan Tanah}} (25\%) + S_{\text{Defisit Hujan}} (20\%) + S_{\text{Intensitas Api}} (20\%)$$
+### 2. Configure Environment Variables
+Salin `.env.example` menjadi `.env` dan sesuaikan konfigurasi database serta API key NASA FIRMS:
+```bash
+cp .env.example .env
+```
 
-| Parameter | Kondisi | Poin Bobot | Dasar Ilmiah |
-| :--- | :--- | :---: | :--- |
-| **Karakteristik Gambut** | Di Dalam Lahan Gambut | **35 pts** | Gambut terbakar di bawah permukaan (*subsurface smoldering*), menghasilkan kabut asap tinggi dan sangat sulit padam. |
-| | Tanah Mineral | **10 pts** | Api berada di permukaan, relatif lebih mudah dikendalikan. |
-| **Kelembaban Tanah (m³/m³)** | $< 0.20$ (Sangat Kritis) | **25 pts** | Tanah kering kerontang, serasah mudah tersulut. |
-| | $0.20 - 0.35$ (Cukup Kering) | **15 pts** | Zona rawan transisi. |
-| | $> 0.35$ (Lembab/Jenuh) | **5 pts** | Kelembaban tanah tinggi meredam laju api. |
-| **Curah Hujan (mm)** | $< 1.0\text{ mm}$ (Nir Hujan) | **20 pts** | Defisit air ekstrem. |
-| | $1.0 - 5.0\text{ mm}$ (Sangat Ringan)| **12 pts** | Minim hujan. |
-| | $> 5.0\text{ mm}$ (Hujan Sedang) | **3 pts** | Air hujan membasahi tajuk pohon. |
-| **Intensitas Api & Confidence** | FRP $\ge 10\text{ MW}$ / High Conf | **20 pts** | Satelit mendeteksi radiasi termal berenergi masif. |
-| | FRP $5 - 10\text{ MW}$ | **12 pts** | Energi panas moderat. |
-| | FRP $< 5\text{ MW}$ / Low Conf | **5 pts** | Titik panas skala kecil. |
-
-**Klasifikasi Akhir:**
-- $\ge 75$ Poin: **Sangat Kritis** (Merah Pekat)
-- $50 - 74$ Poin: **Tinggi** (Oranye Tua)
-- $30 - 49$ Poin: **Sedang** (Kuning Amber)
-- $< 30$ Poin: **Rendah** (Hijau)
-
----
-
-### C. Analisis Kedekatan & Kepadatan Kluster Spasial (Spatial Clustering)
-
-Menghitung keterkaitan spasial antar-kejadian kebakaran:
-- **Spatial Radius Search:** Menghitung jumlah titik api lain dalam radius bounding box $0.15^\circ$ (~15 km).
-- **Nearest Neighbor Distance:** Mengukur jarak titik api terdekat secara euklidian berbasis proyeksi derajat ke kilometer ($1^\circ \approx 111.32\text{ km}$).
-- Membedakan apakah titik api tersebut adalah **Kluster Kebakaran Padat** (*Multi-Point Fire*) atau **Titik Tunggal Tersebar** (*Single Outlier*).
-
----
-
-## 🗺️ Arsitektur Geospasial & Pemrosesan Data PostGIS
-
-### A. Pemotongan Layer Sesuai Batas Wilayah Indonesia (Boundary Clipping)
-
-Salah satu masalah awal adalah layer cuaca ERA5 dan titik api NASA yang berbentuk kotak persegi kasar (persegi *bounding box* memotong wilayah negara tetangga seperti Malaysia/Singapura, dan titik laut yang tidak relevan).
-
-**Solusi yang Diterapkan:**
-1. Mengimpor poligon resmi batas darat 34 Provinsi Indonesia ke tabel `indonesia_boundary` dengan indeks spasial GIST.
-2. Menambahkan kolom `is_indonesia BOOLEAN` pada tabel `rainfall_data`, `soil_moisture_data`, dan `temperature`.
-3. Menjalankan evaluasi spasial PostGIS:
-   ```sql
-   UPDATE rainfall_data r
-   SET is_indonesia = TRUE
-   FROM indonesia_boundary b
-   WHERE r.geom && b.geom AND ST_Intersects(r.geom, b.geom);
-   ```
-4. Query frontend dan backend kini hanya memanggil `WHERE is_indonesia = TRUE`, sehingga kanvas interpolasi cuaca terpotong sempurna mengikuti kontur batas kepulauan Indonesia tanpa bocor ke laut maupun negara tetangga.
-
----
-
-### B. Strategi Caching Berbasis Event-Driven & Indexed Query
-
-Dengan jutaan baris titik api (2.1+ juta record) dan jutaan baris data cuaca ERA5, sistem harus merespons dalam hitungan milidetik.
-
-1. **In-Memory LRU Caching:**
-   - Query hotspot dan ringkasan statistik dibungkus cache memori berkecepatan tinggi di level Python FastAPI.
-2. **Event-Driven Cache Invalidation:**
-   - Cache otomatis dihapus (*cleared*) **hanya ketika data baru selesai di-insert** oleh modul sinkronisasi NASA FIRMS (`sync.py`). Tidak ada polling atau cache stale.
-3. **Database Pre-Enrichment:**
-   - Saat satelit menyinkronkan data baru, trigger internal langsung mengisi atribut spasial `province` dan `is_peatland` ke baris hotspot bersangkutan, memangkas waktu query analitik agregasi dari **15 detik menjadi 5 milidetik**.
-
----
-
-### C. Spatial Indexing (GIST) & Spatial KNN Operator
-
-Untuk korelasi titik ke poligon dan pencarian titik cuaca terdekat:
-- **GIST Indexing:** Diterapkan pada seluruh kolom `geom` di tabel `hotspots`, `peatlands`, `indonesia_boundary`, dan layer cuaca.
-- **K-Nearest Neighbors (KNN Spasial `<->`):**
-  Untuk mencari data suhu, hujan, dan kelembaban tanah terdekat dengan koordinat titik api:
-  ```sql
-  SELECT suhu_celsius 
-  FROM temperature 
-  WHERE waktu = (SELECT MAX(waktu) FROM temperature)
-  ORDER BY geom <-> ST_SetSRID(ST_MakePoint(lng, lat), 4326) 
-  LIMIT 1;
-  ```
-  Operator `<->` memanfaatkan *R-Tree Index* PostGIS untuk menemukan titik terdekat tanpa perlu menghitung jarak ke seluruh baris tabel (*sub-millisecond execution*).
-
----
-
-## 🖥️ Tampilan Antarmuka Baru (Navbar Dropdowns & Sidebar Analitik)
-
-Antarmuka web telah diperbarui agar navigasi luas, rapi, dan tidak menghalangi peta:
-
-1. **Header / Navbar Dropdowns:**
-   - **Menu Layer**: Dropdown checklist untuk memilih layer Titik Api, Gambut, Tutupan Lahan Sentinel-2, Curah Hujan, Kelembaban Tanah, dan Suhu Udara.
-   - **Menu Wilayah**: Filter Pulau dan Provinsi (peta otomatis terbang/zoom ke batas wilayah yang dipilih).
-   - **Menu Kalender**: Pemilih tanggal kejadian satelit serta toggle mode visualisasi Titik Marker vs Heatmap.
-   - **Tombol Basemap**: Tombol cepat untuk berganti antara Citra Satelit Esri dan Peta Polos.
-2. **Kiri Atas Peta (Info & Legenda):**
-   - Menampung widget status sensor NASA FIRMS serta legenda aktif (Curah Hujan, Kelembaban Tanah, Suhu, Tutupan Lahan) di sebelah kiri atas.
-3. **Kanan Layar (Sidebar Analisis Spasial Titik Api):**
-   - **Tidak ada modal pop-up yang menutupi layar.**
-   - Ketika titik api di peta diklik, drawer sidebar kanan otomatis terbuka menyajikan:
-     - Donut Chart & Persentase Forensik (*Ulah Manusia vs Alami*).
-     - Skor Risiko Karhutla Terpadu (0–100) dan progress bar.
-     - Analisis Kepadatan Kluster Tetangga (15 km) & Jarak Terdekat.
-     - Parameter Cuaca ERA5 & Tutupan Lahan Sentinel-2.
-
----
-
-## ⚡ Panduan Menjalankan Proyek (Docker Quickstart)
-
-### 1. Prasyarat:
-- Docker & Docker Compose v2 terpasang.
-- File dataset `data/hotspots_7years_clean.csv`, `data/era5_clean_7_tahun.csv`, dan `data/raw data/Indonesia_Peat_Lands.geojson` sudah tersedia.
-
-### 2. Jalankan Perintah:
+### 3. Run Full-Stack Infrastructure with Docker Compose
 ```bash
 docker compose up -d
 ```
 
-### 3. Akses URL:
+### 4. Access Services
 | Layanan | URL | Keterangan |
 | :--- | :--- | :--- |
 | 🌐 **Aplikasi WebGIS** | `http://localhost:3000` | Peta interaktif & Sidebar Analisis Spasial |
 | 📑 **API Documentation** | `http://localhost:5000/docs` | Dokumentasi Swagger API FastAPI |
 | 🗄️ **Database PostGIS** | `localhost:5433` | Port PostgreSQL (user: `firms_user`, db: `firms_db`) |
+
+---
+
+## API & Spatial Standards
+
+- **RESTful JSON & OpenAPI 3.0**: Seluruh endpoint backend terdokumentasi otomatis melalui Swagger UI (`/docs`) dan ReDoc (`/redoc`) dengan validasi skema **Pydantic**.
+- **GeoJSON (RFC 7946)**: Pertukaran data geometri poligon (batas provinsi, kubah gambut) dan titik api menggunakan format standar GeoJSON.
+- **Coordinate Reference System (CRS)**: Menggunakan standar global **WGS 84 (`EPSG:4326`)** untuk seluruh penyimpanan geometri PostGIS dan rendering peta Leaflet.
+- **Spatial Indexing & KNN**: Query kedekatan cuaca menggunakan indeks **GIST** dan operator **Spatial K-Nearest Neighbors (`<->`)** untuk eksekusi sub-milidetik.
+
+---
+
+## Engineering & Methodology Documentation
+
+Dokumentasi teknis dan metodologi lengkap tersedia di folder [`docs/`](./docs/):
+
+- **[METHODOLOGY.md](./docs/METHODOLOGY.md)**: Rincian tabel bobot **Multi-Criteria Evaluation (MCE)**, formula forensik **Ulah Manusia vs Alami**, serta optimasi **PostGIS** (*Boundary Clipping*, *GIST*, dan *Spatial KNN*).
