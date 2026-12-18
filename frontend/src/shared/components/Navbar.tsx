@@ -96,11 +96,11 @@ export const Navbar: React.FC<NavbarProps> = (props) => {
 
   return (
     <header className="z-[2000] flex h-14 md:h-16 shrink-0 select-none items-center justify-between border-b border-white/15 bg-gradient-to-r from-prims-900 via-prims-700 to-prims-800 px-4 sm:px-6 text-white shadow-[0_4px_20px_rgba(0,0,0,0.25)]">
-      {/* 1. Sisi Kiri: Logo PRIMS & Judul */}
+      {/* 1. Sisi Kiri: Logo SIPAGAM & Judul */}
       <div className="flex items-center gap-3">
         <div className="flex items-center gap-2">
           <span className="font-display text-[1.25rem] font-extrabold tracking-wider text-white">
-            PRIMS
+            SIPAGAM
           </span>
         </div>
 
@@ -108,7 +108,7 @@ export const Navbar: React.FC<NavbarProps> = (props) => {
 
         <div className="hidden xl:flex items-center gap-2">
           <h1 className="whitespace-nowrap font-display text-[0.92rem] font-semibold text-green-50">
-            Pemantauan Gambut & Analisis Data Karhutla
+            Sistem Pemantauan Gambut dan Karhutla
           </h1>
         </div>
       </div>
